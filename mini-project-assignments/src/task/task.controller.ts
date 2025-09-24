@@ -1,50 +1,60 @@
-import { Controller, Get, Post, Body, Param, Patch, Delete, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Delete, Patch, UseGuards, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { TaskService } from './task.service';
-import { CreateTaskDto } from './dto/create-task.dto';
-import { UpdateTaskDto } from './dto/update-task.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { TaskService } from './task.service';
+import { CreateTaskDto, UpdateTaskDto } from './dto/task.dto';
+import { Request } from 'express';
 
-@ApiTags('Tasks')
+interface RequestWithUser extends Request {
+  user: { userId: number; email: string; role: string };
+}
+
+@ApiTags('tasks')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('tasks')
 export class TaskController {
-  constructor(private taskService: TaskService) {}
+  constructor(private readonly taskService: TaskService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Create a new task' })
-  async create(@Request() req, @Body() createTaskDto: CreateTaskDto) {
-    return this.taskService.create(req.user.id, createTaskDto);
+  @ApiOperation({ summary: 'Create a task for logged-in user' })
+  @ApiResponse({ status: 201, description: 'Task created successfully' })
+  async create(@Body() createTaskDto: CreateTaskDto, @Req() req: RequestWithUser) {
+    return this.taskService.create(req.user.userId, createTaskDto);
   }
 
   @Get()
-  @ApiOperation({ summary: 'Get all tasks for logged-in user' })
-  async findAll(@Request() req) {
-    return this.taskService.findAll(req.user.id);
+  @ApiOperation({ summary: 'List all tasks for logged-in user' })
+  @ApiResponse({ status: 200, description: 'List of tasks' })
+  async findAll(@Req() req: RequestWithUser) {
+    return this.taskService.findAll(req.user.userId, req.user.role === 'ADMIN');
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get task by ID' })
-  async findOne(@Param('id') id: string, @Request() req) {
-    return this.taskService.findOne(parseInt(id), req.user.id);
+  @ApiOperation({ summary: 'Get a task by ID' })
+  @ApiResponse({ status: 200, description: 'Task details' })
+  async findOne(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.taskService.findOne(+id, req.user.userId, req.user.role === 'ADMIN');
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update task' })
-  async update(@Param('id') id: string, @Request() req, @Body() updateTaskDto: UpdateTaskDto) {
-    return this.taskService.update(parseInt(id), req.user.id, updateTaskDto);
+  @ApiResponse({ status: 200, description: 'Task updated successfully' })
+  async update(@Param('id') id: string, @Body() updateTaskDto: UpdateTaskDto, @Req() req: RequestWithUser) {
+    return this.taskService.update(+id, req.user.userId, updateTaskDto);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete task' })
-  async remove(@Param('id') id: string, @Request() req) {
-    return this.taskService.remove(parseInt(id), req.user.id);
+  @ApiResponse({ status: 200, description: 'Task deleted successfully' })
+  async remove(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.taskService.remove(+id, req.user.userId);
   }
 
   @Get(':id/comments')
-  @ApiOperation({ summary: 'Get all comments for a task' })
-  async findTaskComments(@Param('id') id: string, @Request() req) {
-    return this.taskService.findTaskComments(parseInt(id), req.user.id);
+  @ApiOperation({ summary: 'List all comments for a task' })
+  @ApiResponse({ status: 200, description: 'List of comments' })
+  async findTaskComments(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.taskService.findTaskComments(+id, req.user.userId, req.user.role === 'ADMIN');
   }
 }

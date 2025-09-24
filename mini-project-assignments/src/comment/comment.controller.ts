@@ -1,32 +1,39 @@
-import { Controller, Post, Body, Param, Patch, Delete, UseGuards, Request } from '@nestjs/common';
+import { Controller, Post, Body, Param, Delete, Patch, UseGuards, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { CommentService } from './comment.service';
-import { CreateCommentDto } from './dto/create-comment.dto';
-import { UpdateCommentDto } from './dto/update-comment.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CommentService } from './comment.service';
+import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
+import { Request } from 'express';
 
-@ApiTags('Comments')
+interface RequestWithUser extends Request {
+  user: { userId: number; email: string; role: string };
+}
+
+@ApiTags('comments')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('comments')
 export class CommentController {
-  constructor(private commentService: CommentService) {}
+  constructor(private readonly commentService: CommentService) {}
 
   @Post()
   @ApiOperation({ summary: 'Add a comment to a task' })
-  async create(@Request() req, @Body() createCommentDto: CreateCommentDto) {
-    return this.commentService.create(req.user.id, createCommentDto);
+  @ApiResponse({ status: 201, description: 'Comment created successfully' })
+  async create(@Body() createCommentDto: CreateCommentDto, @Req() req: RequestWithUser) {
+    return this.commentService.create(req.user.userId, createCommentDto);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update a comment (author only)' })
-  async update(@Param('id') id: string, @Request() req, @Body() updateCommentDto: UpdateCommentDto) {
-    return this.commentService.update(parseInt(id), req.user.id, updateCommentDto);
+  @ApiResponse({ status: 200, description: 'Comment updated successfully' })
+  async update(@Param('id') id: string, @Body() updateCommentDto: UpdateCommentDto, @Req() req: RequestWithUser) {
+    return this.commentService.update(+id, req.user.userId, updateCommentDto);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a comment (author or admin)' })
-  async remove(@Param('id') id: string, @Request() req) {
-    return this.commentService.remove(parseInt(id), req.user.id);
+  @ApiResponse({ status: 200, description: 'Comment deleted successfully' })
+  async remove(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.commentService.remove(+id, req.user.userId, req.user.role === 'ADMIN');
   }
 }

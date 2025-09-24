@@ -1,24 +1,27 @@
+import { PartialType } from '@nestjs/swagger';
 import { IsString, IsOptional, IsEnum, IsNumber } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { TaskStatus } from '@prisma/client';
 
 export class CreateTaskDto {
-  @ApiProperty({ example: 'Implement user authentication' })
+  @ApiProperty()
   @IsString()
   title: string;
 
-  @ApiProperty({ example: 'Create login and register functionality', required: false })
-  @IsOptional()
+  @ApiProperty({ required: false })
   @IsString()
+  @IsOptional()
   description?: string;
 
-  @ApiProperty({ enum: TaskStatus, example: TaskStatus.PENDING, required: false })
-  @IsOptional()
+  @ApiProperty({ enum: TaskStatus, default: TaskStatus.PENDING })
   @IsEnum(TaskStatus)
+  @IsOptional()
   status?: TaskStatus;
 
-  @ApiProperty({ example: 1, required: false })
-  @IsOptional()
+  @ApiProperty({ required: false })
   @IsNumber()
+  @IsOptional()
   projectId?: number;
 }
+
+export class UpdateTaskDto extends PartialType(CreateTaskDto) {}

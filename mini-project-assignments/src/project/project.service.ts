@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateProjectDto } from './dto/create-project.dto';
-import { UpdateProjectDto } from './dto/update-project.dto';
+import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto';
 
 @Injectable()
 export class ProjectService {
@@ -14,31 +13,68 @@ export class ProjectService {
         userId,
       },
       include: {
-        user: { select: { id: true, name: true, email: true } },
-        tasks: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        tasks: {
+          include: {
+            comments: true,
+          },
+        },
       },
     });
   }
 
-  async findAll(userId: number) {
+  async findAll(userId: number, isAdmin: boolean) {
+    const where = isAdmin ? {} : { userId };
+    
     return this.prisma.project.findMany({
-      where: { userId },
+      where,
       include: {
-        user: { select: { id: true, name: true } },
-        tasks: { select: { id: true, title: true, status: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        tasks: {
+          include: {
+            comments: true,
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async findOne(id: number, userId: number) {
+  async findOne(id: number, userId: number, isAdmin: boolean) {
     const project = await this.prisma.project.findUnique({
       where: { id },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
         tasks: {
           include: {
-            comments: { select: { id: true, content: true } },
+            comments: {
+              include: {
+                user: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -48,34 +84,51 @@ export class ProjectService {
       throw new NotFoundException('Project not found');
     }
 
-    // Check ownership
-    if (project.userId !== userId) {
-      throw new ForbiddenException('Access denied to this project');
+    if (!isAdmin && project.userId !== userId) {
+      throw new ForbiddenException('Access denied');
     }
 
     return project;
   }
 
   async update(id: number, userId: number, updateProjectDto: UpdateProjectDto) {
-    // Check ownership first
-    await this.findOne(id, userId);
+    const project = await this.prisma.project.findUnique({ where: { id } });
+
+    if (!project) {
+      throw new NotFoundException('Project not found');
+    }
+
+    if (project.userId !== userId) {
+      throw new ForbiddenException('You can only update your own projects');
+    }
 
     return this.prisma.project.update({
       where: { id },
       data: updateProjectDto,
       include: {
-        user: { select: { id: true, name: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
         tasks: true,
       },
     });
   }
 
   async remove(id: number, userId: number) {
-    // Check ownership first
-    await this.findOne(id, userId);
+    const project = await this.prisma.project.findUnique({ where: { id } });
 
-    return this.prisma.project.delete({
-      where: { id },
-    });
+    if (!project) {
+      throw new NotFoundException('Project not found');
+    }
+
+    if (project.userId !== userId) {
+      throw new ForbiddenException('You can only delete your own projects');
+    }
+
+    return this.prisma.project.delete({ where: { id } });
   }
 }

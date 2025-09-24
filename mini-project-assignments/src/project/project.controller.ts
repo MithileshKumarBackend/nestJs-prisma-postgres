@@ -1,44 +1,53 @@
-import { Controller, Get, Post, Body, Param, Patch, Delete, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Delete, Patch, UseGuards, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { ProjectService } from './project.service';
-import { CreateProjectDto } from './dto/create-project.dto';
-import { UpdateProjectDto } from './dto/update-project.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ProjectService } from './project.service';
+import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto';
+import { Request } from 'express';
 
-@ApiTags('Projects')
+interface RequestWithUser extends Request {
+  user: { userId: number; email: string; role: string };
+}
+
+@ApiTags('projects')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('projects')
 export class ProjectController {
-  constructor(private projectService: ProjectService) {}
+  constructor(private readonly projectService: ProjectService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Create a new project' })
-  async create(@Request() req, @Body() createProjectDto: CreateProjectDto) {
-    return this.projectService.create(req.user.id, createProjectDto);
+  @ApiOperation({ summary: 'Create a project' })
+  @ApiResponse({ status: 201, description: 'Project created successfully' })
+  async create(@Body() createProjectDto: CreateProjectDto, @Req() req: RequestWithUser) {
+    return this.projectService.create(req.user.userId, createProjectDto);
   }
 
   @Get()
-  @ApiOperation({ summary: 'Get all projects for logged-in user' })
-  async findAll(@Request() req) {
-    return this.projectService.findAll(req.user.id);
+  @ApiOperation({ summary: 'List all projects for logged-in user' })
+  @ApiResponse({ status: 200, description: 'List of projects' })
+  async findAll(@Req() req: RequestWithUser) {
+    return this.projectService.findAll(req.user.userId, req.user.role === 'ADMIN');
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get project by ID' })
-  async findOne(@Param('id') id: string, @Request() req) {
-    return this.projectService.findOne(parseInt(id), req.user.id);
+  @ApiOperation({ summary: 'Get project details' })
+  @ApiResponse({ status: 200, description: 'Project details' })
+  async findOne(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.projectService.findOne(+id, req.user.userId, req.user.role === 'ADMIN');
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update project' })
-  async update(@Param('id') id: string, @Request() req, @Body() updateProjectDto: UpdateProjectDto) {
-    return this.projectService.update(parseInt(id), req.user.id, updateProjectDto);
+  @ApiResponse({ status: 200, description: 'Project updated successfully' })
+  async update(@Param('id') id: string, @Body() updateProjectDto: UpdateProjectDto, @Req() req: RequestWithUser) {
+    return this.projectService.update(+id, req.user.userId, updateProjectDto);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete project' })
-  async remove(@Param('id') id: string, @Request() req) {
-    return this.projectService.remove(parseInt(id), req.user.id);
+  @ApiResponse({ status: 200, description: 'Project deleted successfully' })
+  async remove(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.projectService.remove(+id, req.user.userId);
   }
 }

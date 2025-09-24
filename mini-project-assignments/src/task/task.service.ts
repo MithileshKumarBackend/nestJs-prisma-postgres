@@ -1,17 +1,17 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateTaskDto } from './dto/create-task.dto';
-import { UpdateTaskDto } from './dto/update-task.dto';
+import { CreateTaskDto, UpdateTaskDto } from './dto/task.dto';
 
 @Injectable()
 export class TaskService {
   constructor(private prisma: PrismaService) {}
 
   async create(userId: number, createTaskDto: CreateTaskDto) {
-    // Check if project exists and belongs to user
-    if (createTaskDto.projectId) {
+    const { projectId, ...taskData } = createTaskDto;
+
+    if (projectId) {
       const project = await this.prisma.project.findUnique({
-        where: { id: createTaskDto.projectId },
+        where: { id: projectId },
       });
 
       if (!project) {
@@ -19,48 +19,78 @@ export class TaskService {
       }
 
       if (project.userId !== userId) {
-        throw new ForbiddenException('Access denied to this project');
+        throw new ForbiddenException('You can only add tasks to your own projects');
       }
     }
 
     return this.prisma.task.create({
       data: {
-        ...createTaskDto,
+        ...taskData,
         userId,
+        projectId,
       },
       include: {
-        user: { select: { id: true, name: true, email: true } },
-        project: { select: { id: true, name: true } },
-        comments: {
-          include: {
-            user: { select: { id: true, name: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
           },
         },
+        project: true,
       },
     });
   }
 
-  async findAll(userId: number) {
+  async findAll(userId: number, isAdmin: boolean) {
+    const where = isAdmin ? {} : { userId };
+    
     return this.prisma.task.findMany({
-      where: { userId },
+      where,
       include: {
-        user: { select: { id: true, name: true } },
-        project: { select: { id: true, name: true } },
-        comments: { select: { id: true, content: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        project: true,
+        comments: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async findOne(id: number, userId: number) {
+  async findOne(id: number, userId: number, isAdmin: boolean) {
     const task = await this.prisma.task.findUnique({
       where: { id },
       include: {
-        user: { select: { id: true, name: true, email: true } },
-        project: { select: { id: true, name: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        project: true,
         comments: {
           include: {
-            user: { select: { id: true, name: true } },
+            user: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
           },
         },
       },
@@ -70,72 +100,80 @@ export class TaskService {
       throw new NotFoundException('Task not found');
     }
 
-    if (task.userId !== userId) {
-      throw new ForbiddenException('Access denied to this task');
+    if (!isAdmin && task.userId !== userId) {
+      throw new ForbiddenException('Access denied');
     }
 
     return task;
   }
 
   async update(id: number, userId: number, updateTaskDto: UpdateTaskDto) {
-    // Check ownership first
-    await this.findOne(id, userId);
-
-    // Check project ownership if updating projectId
-    if (updateTaskDto.projectId) {
-      const project = await this.prisma.project.findUnique({
-        where: { id: updateTaskDto.projectId },
-      });
-
-      if (!project) {
-        throw new NotFoundException('Project not found');
-      }
-
-      if (project.userId !== userId) {
-        throw new ForbiddenException('Access denied to this project');
-      }
-    }
-
-    return this.prisma.task.update({
-      where: { id },
-      data: updateTaskDto,
-      include: {
-        user: { select: { id: true, name: true } },
-        project: { select: { id: true, name: true } },
-        comments: true,
-      },
-    });
-  }
-
-  async remove(id: number, userId: number) {
-    // Check ownership first
-    await this.findOne(id, userId);
-
-    return this.prisma.task.delete({
-      where: { id },
-    });
-  }
-
-  async findTaskComments(taskId: number, userId: number) {
-    // Check task ownership
-    const task = await this.prisma.task.findUnique({
-      where: { id: taskId },
-    });
+    const task = await this.prisma.task.findUnique({ where: { id } });
 
     if (!task) {
       throw new NotFoundException('Task not found');
     }
 
     if (task.userId !== userId) {
-      throw new ForbiddenException('Access denied to this task');
+      throw new ForbiddenException('You can only update your own tasks');
     }
 
-    return this.prisma.comment.findMany({
-      where: { taskId },
+    return this.prisma.task.update({
+      where: { id },
+      data: updateTaskDto,
       include: {
-        user: { select: { id: true, name: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        project: true,
       },
-      orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async remove(id: number, userId: number) {
+    const task = await this.prisma.task.findUnique({ where: { id } });
+
+    if (!task) {
+      throw new NotFoundException('Task not found');
+    }
+
+    if (task.userId !== userId) {
+      throw new ForbiddenException('You can only delete your own tasks');
+    }
+
+    return this.prisma.task.delete({ where: { id } });
+  }
+
+  async findTaskComments(taskId: number, userId: number, isAdmin: boolean) {
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        comments: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    if (!task) {
+      throw new NotFoundException('Task not found');
+    }
+
+    if (!isAdmin && task.userId !== userId) {
+      throw new ForbiddenException('Access denied');
+    }
+
+    return task.comments;
   }
 }

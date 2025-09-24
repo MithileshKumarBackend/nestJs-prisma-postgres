@@ -7,14 +7,26 @@ export class UserService {
 
   async findAll() {
     return this.prisma.user.findMany({
-      select: { id: true, name: true, email: true, role: true, createdAt: true }
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+      },
     });
   }
 
   async findOne(id: number) {
     const user = await this.prisma.user.findUnique({
       where: { id },
-      select: { id: true, name: true, email: true, role: true, createdAt: true }
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+      },
     });
 
     if (!user) {
@@ -24,66 +36,54 @@ export class UserService {
     return user;
   }
 
-  async findUserTasks(userId: number, currentUserId: number) {
-    // Only allow if current user is admin or viewing own tasks
-    if (userId !== currentUserId) {
-      const currentUser = await this.prisma.user.findUnique({
-        where: { id: currentUserId },
-        select: { role: true }
-      });
-      
-      if (currentUser.role !== 'ADMIN') {
-        throw new ForbiddenException('Access denied');
-      }
+  async findUserTasks(userId: number, requestingUserId: number, isAdmin: boolean) {
+    if (!isAdmin && userId !== requestingUserId) {
+      throw new ForbiddenException('Access denied');
     }
 
-    return this.prisma.task.findMany({
-      where: { userId },
-      include: {
-        project: { select: { id: true, name: true } },
-        comments: { select: { id: true, content: true } }
-      }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { tasks: true },
     });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user.tasks;
   }
 
-  async findUserProjects(userId: number, currentUserId: number) {
-    if (userId !== currentUserId) {
-      const currentUser = await this.prisma.user.findUnique({
-        where: { id: currentUserId },
-        select: { role: true }
-      });
-      
-      if (currentUser.role !== 'ADMIN') {
-        throw new ForbiddenException('Access denied');
-      }
+  async findUserProjects(userId: number, requestingUserId: number, isAdmin: boolean) {
+    if (!isAdmin && userId !== requestingUserId) {
+      throw new ForbiddenException('Access denied');
     }
 
-    return this.prisma.project.findMany({
-      where: { userId },
-      include: {
-        tasks: { select: { id: true, title: true, status: true } }
-      }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { projects: true },
     });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user.projects;
   }
 
-  async findUserComments(userId: number, currentUserId: number) {
-    if (userId !== currentUserId) {
-      const currentUser = await this.prisma.user.findUnique({
-        where: { id: currentUserId },
-        select: { role: true }
-      });
-      
-      if (currentUser.role !== 'ADMIN') {
-        throw new ForbiddenException('Access denied');
-      }
+  async findUserComments(userId: number, requestingUserId: number, isAdmin: boolean) {
+    if (!isAdmin && userId !== requestingUserId) {
+      throw new ForbiddenException('Access denied');
     }
 
-    return this.prisma.comment.findMany({
-      where: { userId },
-      include: {
-        task: { select: { id: true, title: true } },
-        user: { select: { id: true, name: true } }
-      }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { comments: true },
     });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user.comments;
   }
 }

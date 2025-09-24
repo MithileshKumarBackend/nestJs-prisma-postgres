@@ -1,12 +1,15 @@
+import { PartialType } from '@nestjs/swagger';
 import { IsString, IsNumber } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class CreateCommentDto {
-  @ApiProperty({ example: 'This task needs more details' })
+  @ApiProperty()
   @IsString()
   content: string;
 
-  @ApiProperty({ example: 1 })
+  @ApiProperty()
   @IsNumber()
   taskId: number;
 }
+
+export class UpdateCommentDto extends PartialType(CreateCommentDto) {}

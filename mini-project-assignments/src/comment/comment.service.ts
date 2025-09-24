@@ -1,14 +1,12 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateCommentDto } from './dto/create-comment.dto';
-import { UpdateCommentDto } from './dto/update-comment.dto';
+import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
 
 @Injectable()
 export class CommentService {
   constructor(private prisma: PrismaService) {}
 
   async create(userId: number, createCommentDto: CreateCommentDto) {
-    // Check if task exists
     const task = await this.prisma.task.findUnique({
       where: { id: createCommentDto.taskId },
     });
@@ -23,22 +21,25 @@ export class CommentService {
         userId,
       },
       include: {
-        user: { select: { id: true, name: true, email: true } },
-        task: { select: { id: true, title: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        task: true,
       },
     });
   }
 
   async update(id: number, userId: number, updateCommentDto: UpdateCommentDto) {
-    const comment = await this.prisma.comment.findUnique({
-      where: { id },
-    });
+    const comment = await this.prisma.comment.findUnique({ where: { id } });
 
     if (!comment) {
       throw new NotFoundException('Comment not found');
     }
 
-    // Check ownership
     if (comment.userId !== userId) {
       throw new ForbiddenException('You can only update your own comments');
     }
@@ -47,33 +48,29 @@ export class CommentService {
       where: { id },
       data: updateCommentDto,
       include: {
-        user: { select: { id: true, name: true } },
-        task: { select: { id: true, title: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        task: true,
       },
     });
   }
 
-  async remove(id: number, userId: number) {
-    const comment = await this.prisma.comment.findUnique({
-      where: { id },
-    });
+  async remove(id: number, userId: number, isAdmin: boolean) {
+    const comment = await this.prisma.comment.findUnique({ where: { id } });
 
     if (!comment) {
       throw new NotFoundException('Comment not found');
     }
 
-    // Check if user is comment author or admin
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-
-    if (comment.userId !== userId && user.role !== 'ADMIN') {
-      throw new ForbiddenException('Access denied');
+    if (!isAdmin && comment.userId !== userId) {
+      throw new ForbiddenException('You can only delete your own comments');
     }
 
-    return this.prisma.comment.delete({
-      where: { id },
-    });
+    return this.prisma.comment.delete({ where: { id } });
   }
 }
